@@ -1,0 +1,25 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Local data (the SQLite database and anything ingested)
+data/*
+!data/.gitkeep
+!data/overrides/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+
+# Logs and OS clutter
+*.log
+.DS_Store
