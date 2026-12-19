@@ -7,6 +7,8 @@ const frontendPort = Number(process.env.FRONTEND_PORT ?? '5173')
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // Runs on this computer only, so a big single bundle is fine.
+  build: { chunkSizeWarningLimit: 2000 },
   server: {
     port: frontendPort,
     strictPort: true,
