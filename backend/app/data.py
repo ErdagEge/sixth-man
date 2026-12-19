@@ -5,7 +5,7 @@ button or the `ingest` command), so pages stay fast.
 """
 
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 import pandas as pd
@@ -23,6 +23,8 @@ class Snapshot:
     players: pd.DataFrame  # indexed by player id
     logs: pd.DataFrame  # this season's game logs
     as_of: date | None  # latest game date in the data
+    # Results worked out from this data (stat lines, z-scores), kept until the next refresh.
+    derived: dict = field(default_factory=dict, compare=False, repr=False)
 
     @property
     def has_data(self) -> bool:

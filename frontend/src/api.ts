@@ -21,11 +21,56 @@ export interface StatLine {
   tov: number | null
 }
 
-export interface PlayerRow extends StatLine {
+export type Category = 'pts' | 'reb' | 'ast' | 'stl' | 'blk' | 'fg3m' | 'fg_pct' | 'ft_pct' | 'tov'
+export const CATEGORIES: { key: Category; label: string }[] = [
+  { key: 'pts', label: 'PTS' },
+  { key: 'reb', label: 'REB' },
+  { key: 'ast', label: 'AST' },
+  { key: 'stl', label: 'STL' },
+  { key: 'blk', label: 'BLK' },
+  { key: 'fg3m', label: '3PM' },
+  { key: 'fg_pct', label: 'FG%' },
+  { key: 'ft_pct', label: 'FT%' },
+  { key: 'tov', label: 'TO' },
+]
+
+/** Z-score per category, totals and ranks (per game or totals only). */
+export interface ZLine {
+  z_pts: number
+  z_reb: number
+  z_ast: number
+  z_stl: number
+  z_blk: number
+  z_fg3m: number
+  z_fg_pct: number
+  z_ft_pct: number
+  z_tov: number
+  /** Sum over categories that aren't punted. */
+  z_total: number
+  /** Sum over all 9 categories. */
+  z_total_all: number
+  rank: number
+  rank_all: number
+  /** rank_all - rank: positive = rises when punting. */
+  rank_change: number
+}
+
+export interface PlayerRow extends StatLine, Partial<ZLine> {
   player_id: number
   name: string
   team: string | null
   position: string | null
+  in_pool?: boolean
+}
+
+export interface ZScoreInfo {
+  punted: Category[]
+  pool_size: number
+  pool_min_gp: number
+  pool_fg_pct: number
+  pool_ft_pct: number
+  league_teams: number
+  roster_size: number
 }
 
 export interface PlayersResponse {
@@ -35,6 +80,8 @@ export interface PlayersResponse {
   mode: Mode
   start_date: string | null
   end_date: string | null
+  /** null in the Per 36 view, or with no data. */
+  zscores: ZScoreInfo | null
   rows: PlayerRow[]
 }
 
@@ -85,9 +132,22 @@ export interface GameLogRow {
 export interface PlayerDetail {
   season: string
   as_of: string | null
+  punted: Category[]
   player: { player_id: number; name: string; team: string | null; position: string | null; jersey: string | null }
-  windows: { window: StatWindow; label: string; start_date: string | null; end_date: string | null; stats: StatLine | null }[]
+  windows: {
+    window: StatWindow
+    label: string
+    start_date: string | null
+    end_date: string | null
+    stats: StatLine | null
+    z: (ZLine & { players_ranked: number; pool_size: number }) | null
+  }[]
   game_log: GameLogRow[]
+}
+
+export interface PuntsResponse {
+  categories: { key: Category; label: string }[]
+  punted: Category[]
 }
 
 export class ApiError extends Error {}
@@ -118,4 +178,11 @@ export const api = {
   players: (window: StatWindow, mode: Mode) =>
     request<PlayersResponse>(`/api/players?window=${window}&mode=${mode}`),
   player: (id: number) => request<PlayerDetail>(`/api/players/${id}`),
+  punts: () => request<PuntsResponse>('/api/punts'),
+  savePunts: (punted: Category[]) =>
+    request<PuntsResponse>('/api/punts', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ punted }),
+    }),
 }

@@ -2,6 +2,7 @@ import { Alert, Anchor, Badge, Group, Loader, Paper, Select, Stack, Table, Text,
 import { useMemo, useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type GameLogRow, type StatLine } from '../api'
+import { ZBreakdown } from '../components/ZBreakdown'
 import { useDataStatus } from '../dataStatus'
 import { fmtDate, fmtPct, fmtStat } from '../format'
 import { links } from '../router'
@@ -168,12 +169,7 @@ export function PlayerPage({ id }: { id: number }) {
         </Table.ScrollContainer>
       </Paper>
 
-      <Paper withBorder p="md">
-        <Title order={4}>Z-score breakdown</Title>
-        <Text c="dimmed" size="sm">
-          Coming in phase 2 (z-scores and punt rankings).
-        </Text>
-      </Paper>
+      <ZBreakdown windows={windows} punted={data.punted} />
 
       {game_log.length > 0 && <Trend games={game_log} />}
 

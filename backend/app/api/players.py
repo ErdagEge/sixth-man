@@ -1,42 +1,39 @@
-from datetime import timedelta
 from typing import Literal
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 
-from app.data import Snapshot, get_snapshot, to_records
-from app.engine.stats import Mode, aggregate, filter_window
+from app.analysis import WINDOW_DAYS, WINDOW_LABELS, stat_lines, window_bounds, zscores
+from app.config import settings
+from app.data import get_snapshot, to_records
+from app.engine.stats import Mode
+from app.engine.zscores import Z_COLUMNS, apply_punts
+from app.punts import get_punted
 
 router = APIRouter(prefix="/api")
 
 Window = Literal["season", "30", "14", "7"]
-WINDOW_DAYS: dict[str, int | None] = {"season": None, "30": 30, "14": 14, "7": 7}
-WINDOW_LABELS = {"season": "Season", "30": "Last 30 days", "14": "Last 14 days", "7": "Last 7 days"}
 
 STAT_FIELDS = ["gp", "min", "pts", "reb", "ast", "stl", "blk", "fg3m", "fgm", "fga", "fg_pct", "ftm", "fta", "ft_pct", "tov"]
+RANK_FIELDS = ["z_total", "z_total_all", "rank", "rank_all", "rank_change"]
 
 
-def _window_bounds(snap: Snapshot, window: str) -> tuple[str | None, str | None]:
-    if snap.as_of is None:
-        return None, None
-    days = WINDOW_DAYS[window]
-    start = snap.as_of - timedelta(days=days - 1) if days else min(snap.logs["game_date"])
-    return start.isoformat(), snap.as_of.isoformat()
-
-
-def _stat_lines(snap: Snapshot, window: str, mode: Mode) -> pd.DataFrame:
-    logs = filter_window(snap.logs, snap.as_of, WINDOW_DAYS[window])
-    return aggregate(logs, mode)
+def _iso(d) -> str | None:
+    return d.isoformat() if d else None
 
 
 @router.get("/players")
 def list_players(window: Window = "season", mode: Mode = "per_game") -> dict:
-    """Every player with at least one game in the window, with their stat line."""
+    """Every player with at least one game in the window: stat line, and (per game or
+    totals) z-scores with ranks using the saved punts."""
     snap = get_snapshot()
-    start, end = _window_bounds(snap, window)
+    start, end = window_bounds(snap, window)
+    punted = get_punted()
+    lines = stat_lines(snap, window, mode)
+    z = zscores(snap, window, mode)
+
     rows: list[dict] = []
-    if snap.has_data:
-        lines = _stat_lines(snap, window, mode)
+    if not lines.empty:
         info = snap.players.reindex(lines.index)
         table = pd.DataFrame(
             {
@@ -44,35 +41,66 @@ def list_players(window: Window = "season", mode: Mode = "per_game") -> dict:
                 "name": info["full_name"].fillna("Unknown player").values,
                 "team": info["team_abbr"].values,
                 "position": info["position"].values,
-            }
+            },
+            index=lines.index,
         )
-        table[STAT_FIELDS] = lines[STAT_FIELDS].values
+        table = table.join(lines[STAT_FIELDS])
+        if z is not None:
+            table = table.join(z.z[[*Z_COLUMNS, "in_pool"]]).join(apply_punts(z.z, punted)[RANK_FIELDS])
         rows = to_records(table)
+
     return {
         "season": snap.season,
         "window": window,
         "window_label": WINDOW_LABELS[window],
         "mode": mode,
-        "start_date": start,
-        "end_date": end,
+        "start_date": _iso(start),
+        "end_date": _iso(end),
+        "zscores": None
+        if z is None
+        else {
+            "punted": punted,
+            "pool_size": z.pool_size,
+            "pool_min_gp": z.pool_min_gp,
+            "pool_fg_pct": round(z.pool_fg_pct, 4),
+            "pool_ft_pct": round(z.pool_ft_pct, 4),
+            "league_teams": settings.league_teams,
+            "roster_size": settings.roster_size,
+        },
         "rows": rows,
     }
 
 
 @router.get("/players/{player_id}")
 def player_detail(player_id: int) -> dict:
-    """One player's info, per-game averages for each window, and season game log."""
+    """One player's info, per-game averages and z-scores for each window, and season game log."""
     snap = get_snapshot()
     if player_id not in snap.players.index:
         raise HTTPException(status_code=404, detail=f"No player with id {player_id} in the local data.")
     info = snap.players.loc[player_id]
+    punted = get_punted()
 
     windows = []
     for window in WINDOW_DAYS:
-        start, end = _window_bounds(snap, window)
-        lines = _stat_lines(snap, window, "per_game") if snap.has_data else pd.DataFrame()
+        start, end = window_bounds(snap, window)
+        lines = stat_lines(snap, window, "per_game")
         line = to_records(lines.loc[[player_id], STAT_FIELDS])[0] if player_id in lines.index else None
-        windows.append({"window": window, "label": WINDOW_LABELS[window], "start_date": start, "end_date": end, "stats": line})
+        z_line = None
+        z = zscores(snap, window, "per_game")
+        if z is not None and player_id in z.z.index:
+            ranks = apply_punts(z.z, punted)
+            row = z.z.loc[[player_id], Z_COLUMNS].join(ranks.loc[[player_id], RANK_FIELDS])
+            z_line = {**to_records(row)[0], "players_ranked": len(ranks), "pool_size": z.pool_size}
+        windows.append(
+            {
+                "window": window,
+                "label": WINDOW_LABELS[window],
+                "start_date": _iso(start),
+                "end_date": _iso(end),
+                "stats": line,
+                "z": z_line,
+            }
+        )
 
     games = snap.logs[snap.logs["player_id"] == player_id].sort_values("game_date", ascending=False)
     game_log = games[
@@ -83,7 +111,8 @@ def player_detail(player_id: int) -> dict:
 
     return {
         "season": snap.season,
-        "as_of": snap.as_of.isoformat() if snap.as_of else None,
+        "as_of": _iso(snap.as_of),
+        "punted": punted,
         "player": {
             "player_id": player_id,
             "name": info["full_name"],

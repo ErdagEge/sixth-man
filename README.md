@@ -3,8 +3,8 @@
 A personal fantasy basketball tool for one Yahoo H2H 9-cat league. It runs only on this computer.
 See [PROJECT_SPEC.md](PROJECT_SPEC.md) for what it does and how it is built.
 
-**Status:** Phase 1 (NBA data + player explorer). The Players page lists every NBA player this season, sortable by
-any stat, for the season or the last 30, 14 or 7 days.
+**Status:** Phase 2 (z-scores + punt rankings). The **Players** page lists every NBA player this season, sortable by
+any stat or 9-cat z-score. The **Rankings** page ranks players with the categories you punt left out.
 
 ## What you need (one-time)
 
@@ -39,9 +39,36 @@ Leave the terminal window open while you use the app. Press **Ctrl+C** in it to 
 - **Search** ignores accents ("doncic" finds Dončić). **Min games** and **Min minutes/game** hide small samples;
   use them with Per 36, or players with one garbage-time minute top the list.
 - FG% and FT% are total makes ÷ total attempts. FGA and FTA show how much each player's percentage counts.
-- Click a **player's name** for their game log, a trend chart and averages for each time window.
+- **Stats / Z-scores** switches the columns between raw numbers and z-scores (see below).
+- Click a **player's name** for their game log, a trend chart, averages and a z-score breakdown for each time window.
 - Players with no current NBA team show **FA**. Availability in your league (rostered / free agent) comes with the
   Yahoo sync in phase 3.
+
+## Z-scores and punt rankings
+
+A **z-score** says how far above (+) or below (−) a typical fantasy-relevant player someone is in a category,
+in units of "how spread out that category is". +1 is clearly good, +2 is elite, −1 hurts. The cells are shaded
+green or red to match.
+
+- **Who counts as "typical":** the top 182 players (14 teams × 13 roster spots). The app works out the top 182,
+  then measures everyone against them. Players with very few games (under a quarter of the most anyone has played
+  in that window) aren't used to set the averages, but still get scores.
+- **Turnovers** are flipped: fewer turnovers = higher score.
+- **FG% and FT%** use *volume impact*: makes above what an average shooter would make on the same attempts. So a
+  90% free-throw shooter who takes one a game barely helps, and a 55% shooter who takes ten a game hurts a lot.
+- Z-scores work per game and for totals (Totals rewards players who've played more games), not per 36.
+
+**Rankings page:**
+
+1. Tick the categories you're punting (giving up on). They're saved right away and stay ticked next time.
+2. The **Total** leaves punted categories out; punted columns are greyed and crossed out.
+3. **±** shows how many places each player rose (▲ green) or fell (▼ red) compared with no punts.
+4. **Punt targets** lists the players who climb most, among the top 182: the ones who fit your build.
+
+Example: punting FT% moves big men who shoot free throws badly but often (Giannis, Gobert, Mobley) way up.
+
+**Roster size:** until the Yahoo sync (phase 3) reads your league's real settings, the app assumes Yahoo's default
+of 13 roster spots. If your league is different, set `ROSTER_SIZE=` (and `LEAGUE_TEAMS=`) in `.env` and restart.
 
 ## Refreshing data
 
@@ -83,6 +110,8 @@ the port numbers. `.env` is never committed to git. Don't share it.
 backend/app/api      FastAPI routes
 backend/app/ingest   pull jobs; ALL nba_api calls live in ingest/nba.py
 backend/app/data.py  reads the database into DataFrames (cached until the next refresh)
+backend/app/analysis.py  stat lines and z-scores per window/mode, cached per refresh
+backend/app/punts.py     saved punt settings
 backend/app/models   SQLAlchemy tables
 backend/app/engine   pure calculations (z-scores, projections, sim, fit)
 backend/tests        tests

@@ -78,6 +78,9 @@ export function Layout({ route, children }: { route: Route; children: ReactNode 
               <Anchor href={links.players} fw={route.page === 'players' ? 700 : 400}>
                 Players
               </Anchor>
+              <Anchor href={links.rankings} fw={route.page === 'rankings' ? 700 : 400}>
+                Rankings
+              </Anchor>
             </Group>
             <RefreshControl />
           </Group>

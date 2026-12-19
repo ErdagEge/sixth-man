@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     # NBA season to show, e.g. "2026-27". Empty means: work it out from today's date.
     nba_season: str = ""
 
+    # League shape. Z-scores compare players with the top (teams x roster spots).
+    # Until the Yahoo sync (phase 3) reads the real roster size, Yahoo's default 13 is used.
+    league_teams: int = 14
+    roster_size: int = 13
+
     yahoo_client_id: str = ""
     yahoo_client_secret: str = ""
     yahoo_league_key: str = ""
@@ -34,6 +39,10 @@ class Settings(BaseSettings):
     @property
     def database_url(self) -> str:
         return f"sqlite:///{self.database_file}"
+
+    @property
+    def pool_size(self) -> int:
+        return self.league_teams * self.roster_size
 
     @property
     def current_season(self) -> str:

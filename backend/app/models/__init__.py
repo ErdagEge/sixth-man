@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Float, Index, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Float, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -79,3 +79,12 @@ class IngestRun(Base):
     game_logs_count: Mapped[int | None]
     data_through: Mapped[date | None] = mapped_column(Date)
     message: Mapped[str | None] = mapped_column(Text)
+
+
+class PuntSetting(Base):
+    """Which 9-cat categories are punted. One row per category that has been set."""
+
+    __tablename__ = "punt_settings"
+
+    category: Mapped[str] = mapped_column(String(16), primary_key=True)
+    punted: Mapped[bool] = mapped_column(Boolean, default=False)

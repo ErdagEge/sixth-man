@@ -47,3 +47,19 @@ export function fmtAgo(isoUtc: string | null | undefined): string {
 export function normalizeName(text: string): string {
   return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }
+
+/** Signed z-score: +1.23 / −0.45 (true minus sign). */
+export function fmtZ(value: number | null | undefined, digits = 2): string {
+  if (value == null || Number.isNaN(value)) return DASH
+  const text = Math.abs(value).toFixed(digits)
+  if (Number(text) === 0) return (0).toFixed(digits)
+  return `${value > 0 ? '+' : '−'}${text}`
+}
+
+/** Cell background for a z-score: green above average, red below, stronger further out. */
+export function zBackground(value: number | null | undefined): string | undefined {
+  if (value == null || Number.isNaN(value) || Math.abs(value) < 0.25) return undefined
+  const strength = Math.round(Math.min(Math.abs(value) / 3, 1) * 45)
+  const color = value > 0 ? 'var(--mantine-color-green-6)' : 'var(--mantine-color-red-6)'
+  return `color-mix(in srgb, ${color} ${strength}%, transparent)`
+}
